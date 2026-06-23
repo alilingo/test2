@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>عرض ملف PDF التفاعلي</title>
+    <!-- تحميل مكتبة PDF.js من CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js">
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: #1a1a2e;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            padding: 10px;
+        }
+
+        .container {
+            background-color: #16213e;
+            border-radius: 16px;
+            padding: 15px;
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.6);
+            max-width: 1000px;
+            width: 100%;
+        }
+
+        /* تذييل به أزرار تحكم إضافية */
+        .toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 5px 15px 5px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .toolbar .info {
+            color: #a8b2d1;
+            font-size: 14px;
+        }
+
+        .toolbar .btn-group {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .toolbar button {
+            background-color: #0f3460;
+            color: #e6f1ff;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 8px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: background 0.2s;
+            font-weight: 500;
+        }
+
+        .toolbar button:hover {
+            background-color: #1a4f8a;
+        }
+
+        .toolbar button:active {
+            transform: scale(0.96);
+        }
+
+        /* حاوية العرض */
+        #pdf-container {
+            width: 100%;
+            background-color: #0a0a1a;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: inset 0 0 15px rgba(0, 0, 0, 0.5);
+            min-height: 500px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+
+        /* تنسيق الـ Canvas الذي سترسم عليه المكتبة الصفحات */
+        #pdf-container canvas {
+            display: block;
+            width: 100% !important;
+            height: auto !important;
+            max-width: 100%;
+            background-color: white;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
+            border-radius: 4px;
+        }
+
+        /* رسالة التحميل */
+        .loading {
+            color: #ccd6f6;
+            font-size: 18px;
+            text-align: center;
+            padding: 30px;
+        }
+
+        .loading span {
+            display: inline-block;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%,
+            100% {
+                opacity: 0.4;
+            }
+            50% {
+                opacity: 1;
+            }
+        }
+
+        /* رسالة الخطأ */
+        .error-msg {
+            color: #ff6b6b;
+            background: #2d0a0a;
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid #ff4444;
+            text-align: center;
+            margin: 20px;
+        }
+
+        /* تنسيق شريط التمرير */
+        #page-controls {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 20px;
+            padding: 15px 0 5px 0;
+            color: #ccd6f6;
+        }
+
+        #page-controls button {
+            background: #0f3460;
+            color: white;
+            border: none;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            font-size: 20px;
+            cursor: pointer;
+            transition: background 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #page-controls button:hover {
+            background: #1a4f8a;
+        }
+
+        #page-controls span {
+            font-size: 16px;
+            min-width: 100px;
+            text-align: center;
+        }
+
+        /* تحسينات للجوال */
+        @media (max-width: 600px) {
+            .container {
+                padding: 10px;
+            }
+            .toolbar {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .toolbar .btn-group {
+                justify-content: center;
+            }
+            #page-controls span {
+                min-width: 70px;
+                font-size: 14px;
+            }
+        }
+
+        /* تلميح بأن الملف تفاعلي */
+        .interactive-badge {
+            background: #e94560;
+            color: white;
+            padding: 4px 14px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+            letter-spacing: 0.5px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <!-- شريط الأدوات -->
+        <div class="toolbar">
+            <div class="info">
+                <span>📄 <span id="doc-name">ملف PDF تفاعلي</span></span>
+                <span class="interactive-badge" style="margin-right:10px;">⚡ تفاعلي</span>
+            </div>
+            <div class="btn-group">
+                <button onclick="zoomIn()">🔍+ تكبير</button>
+                <button onclick="zoomOut()">🔍- تصغير</button>
+                <button onclick="resetZoom()">⟲ إعادة ضبط</button>
+            </div>
+        </div>
+
+        <!-- حاوية عرض الـ PDF -->
+        <div id="pdf-container">
+            <div class="loading" id="loading-msg">
+                <span>⏳ جاري تحميل الملف...</span>
+            </div>
+        </div>
+
+        <!-- أزرار التنقل بين الصفحات -->
+        <div id="page-controls">
+            <button id="prev-page" title="الصفحة السابقة">◀</button>
+            <span id="page-info">صفحة 1 / 1</span>
+            <button id="next-page" title="الصفحة التالية">▶</button>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        // 1. حدد مسار ملف PDF الخاص بك هنا
+        // ============================================================
+        const PDF_PATH = '1.pdf'; // <--- غيّر هذا الاسم إلى ملفك
+
+        // ============================================================
+        // 2. إعدادات PDF.js
+        // ============================================================
+        // نضع workerSrc عشان نزيد سرعة المعالجة
+        pdfjsLib.GlobalWorkerOptions.workerSrc =
+            'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+
+        let pdfDoc = null;
+        let currentPage = 1;
+        let scale = 1.2; // مستوى التكبير الافتراضي
+        const container = document.getElementById('pdf-container');
+        const loadingMsg = document.getElementById('loading-msg');
+
+        // ============================================================
+        // 3. دالة تحميل وعرض الـ PDF
+        // ============================================================
+        function loadPDF(url) {
+            // إظهار رسالة التحميل
+            loadingMsg.style.display = 'block';
+            // مسح أي محتوى سابق
+            container.innerHTML = '';
+            container.appendChild(loadingMsg);
+
+            pdfjsLib.getDocument(url).promise
+                .then(function(doc) {
+                    pdfDoc = doc;
+                    document.getElementById('doc-name').textContent = url.split('/').pop() || 'ملف PDF';
+                    // تحديث عدد الصفحات في شريط التنقل
+                    updatePageInfo();
+                    // عرض أول صفحة
+                    renderPage(currentPage);
+                })
+                .catch(function(error) {
+                    console.error('❌ خطأ في تحميل الملف:', error);
+                    loadingMsg.style.display = 'none';
+                    container.innerHTML = `
+                            <div class="error-msg">
+                                <strong>⚠️ تعذر تحميل الملف</strong><br>
+                                تأكد من:<br>
+                                1- أن الملف موجود في المسار: <code>${url}</code><br>
+                                2- أن الملف صحيح وغير تالف<br>
+                                3- إذا كنت تختبر محلياً، قد تحتاج لـ Live Server
+                            </div>
+                        `;
+                });
+        }
+
+        // ============================================================
+        // 4. دالة عرض صفحة معينة
+        // ============================================================
+        function renderPage(pageNum) {
+            if (!pdfDoc) return;
+
+            // نمسح المحتوى القديم مع الاحتفاظ برسالة التحميل
+            const oldCanvas = container.querySelector('canvas');
+            if (oldCanvas) oldCanvas.remove();
+
+            pdfDoc.getPage(pageNum).then(function(page) {
+                // نحسب الأبعاد المناسبة للعرض داخل الحاوية
+                const viewport = page.getViewport({ scale: scale });
+                // نأخذ عرض الحاوية مع مراعاة الـ padding
+                const containerWidth = container.clientWidth - 20;
+                // نحسب مقياس مناسب ليتناسب مع عرض الحاوية
+                let finalScale = scale;
+                if (viewport.width > containerWidth) {
+                    finalScale = (containerWidth / viewport.width) * scale;
+                }
+
+                const finalViewport = page.getViewport({ scale: finalScale });
+                const canvas = document.createElement('canvas');
+                canvas.width = finalViewport.width;
+                canvas.height = finalViewport.height;
+
+                const ctx = canvas.getContext('2d');
+                const renderContext = {
+                    canvasContext: ctx,
+                    viewport: finalViewport
+                };
+
+                // إزالة رسالة التحميل
+                loadingMsg.style.display = 'none';
+
+                // إضافة الكانفاس للحاوية
+                container.appendChild(canvas);
+
+                // رسم الصفحة
+                page.render(renderContext).promise
+                    .then(function() {
+                        // تحديث معلومات الصفحة
+                        updatePageInfo();
+                    })
+                    .catch(function(err) {
+                        console.warn('⚠️ تحذير أثناء الرسم:', err);
+                    });
+
+                // تحديث معلومات الصفحة فوراً
+                updatePageInfo();
+            }).catch(function(err) {
+                console.error('❌ خطأ في جلب الصفحة:', err);
+                container.innerHTML = `
+                        <div class="error-msg">❌ حدث خطأ أثناء عرض الصفحة ${pageNum}</div>
+                    `;
+            });
+        }
+
+        // ============================================================
+        // 5. دوال التنقل بين الصفحات
+        // ============================================================
+        function goToPage(num) {
+            if (!pdfDoc) return;
+            if (num < 1) num = 1;
+            if (num > pdfDoc.numPages) num = pdfDoc.numPages;
+            currentPage = num;
+            renderPage(currentPage);
+        }
+
+        function nextPage() {
+            if (!pdfDoc) return;
+            if (currentPage < pdfDoc.numPages) {
+                goToPage(currentPage + 1);
+            }
+        }
+
+        function prevPage() {
+            if (!pdfDoc) return;
+            if (currentPage > 1) {
+                goToPage(currentPage - 1);
+            }
+        }
+
+        function updatePageInfo() {
+            if (!pdfDoc) {
+                document.getElementById('page-info').textContent = '0 / 0';
+                return;
+            }
+            document.getElementById('page-info').textContent =
+                `صفحة ${currentPage} / ${pdfDoc.numPages}`;
+        }
+
+        // ============================================================
+        // 6. دوال التكبير والتصغير
+        // ============================================================
+        function zoomIn() {
+            scale = Math.min(scale + 0.2, 3.0);
+            if (pdfDoc) renderPage(currentPage);
+        }
+
+        function zoomOut() {
+            scale = Math.max(scale - 0.2, 0.5);
+            if (pdfDoc) renderPage(currentPage);
+        }
+
+        function resetZoom() {
+            scale = 1.2;
+            if (pdfDoc) renderPage(currentPage);
+        }
+
+        // ============================================================
+        // 7. ربط الأزرار بالأحداث
+        // ============================================================
+        document.getElementById('prev-page').addEventListener('click', prevPage);
+        document.getElementById('next-page').addEventListener('click', nextPage);
+
+        // دعم التنقل عبر لوحة المفاتيح (اختصارات)
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+                e.preventDefault();
+                nextPage();
+            } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                prevPage();
+            }
+        });
+
+        // ============================================================
+        // 8. إعادة العرض عند تغيير حجم النافذة
+        // ============================================================
+        let resizeTimer;
+        window.addEventListener('resize', function() {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(function() {
+                if (pdfDoc) renderPage(currentPage);
+            }, 300);
+        });
+
+        // ============================================================
+        // 9. تشغيل التحميل
+        // ============================================================
+        // نبدأ بتحميل الملف مباشرة
+        loadPDF(PDF_PATH);
+
+        // ملاحظة: إذا كان الملف في نفس مجلد الصفحة، اكتب اسمه فقط
+        // مثال: PDF_PATH = 'my-interactive-file.pdf';
+        // وإذا كان في مجلد آخر: PDF_PATH = 'pdfs/1.pdf';
+        console.log('✅ PDF Viewer جاهز - انتظر التحميل...');
+        console.log(`📂 الملف المطلوب: ${PDF_PATH}`);
+    </script>
+
+</body>
+</html>
